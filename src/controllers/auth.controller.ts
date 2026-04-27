@@ -1,10 +1,12 @@
 import { type CookieOptions, type Request, type Response } from "express";
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import { prisma } from "../config/db.config.js";
 import { AUTH_CONFIG } from "../config/auth.config.js";
 import ApiError from "../lib/apiErrorHandler.js";
 import ApiResponse from "../lib/apiResponseHandler.js";
+import { sendPasswordResetCodeEmail } from "../services/emailClient.js";
 
 interface RegisterRequestBody {
   email: string;
@@ -39,6 +41,23 @@ interface RefreshTokenPayload extends AccessTokenPayload {
 interface RefreshTokenResponseBody {
   accessToken: string;
   accessTokenExpiresIn: number;
+}
+
+interface PasswordResetRequestBody {
+  email: string;
+}
+
+interface PasswordResetVerifyBody {
+  email: string;
+  code: string;
+}
+
+interface PasswordResetBody extends PasswordResetVerifyBody {
+  newPassword: string;
+}
+
+interface PasswordResetResponseBody {
+  message: string;
 }
 
 class AuthController {
@@ -76,6 +95,55 @@ class AuthController {
     return jwt.sign(payload, this.getJwtSecretKey(), {
       expiresIn: AUTH_CONFIG.accessTokenExpiresIn,
     });
+  }
+
+  private generatePasswordResetCode(): string {
+    const max = 10 ** AUTH_CONFIG.passwordResetCodeLength;
+    return crypto
+      .randomInt(0, max)
+      .toString()
+      .padStart(AUTH_CONFIG.passwordResetCodeLength, "0");
+  }
+
+  private getPasswordResetExpiry(): Date {
+    return new Date(Date.now() + AUTH_CONFIG.passwordResetCodeExpiresInMs);
+  }
+
+  private async validatePasswordResetCode(params: {
+    email: string;
+    code: string;
+  }) {
+    const user = await prisma.user.findUnique({
+      where: { email: params.email },
+      select: {
+        id: true,
+        email: true,
+        resetCodeHash: true,
+        resetCodeExpiresAt: true,
+      },
+    });
+
+    if (!user || !user.resetCodeHash || !user.resetCodeExpiresAt) {
+      throw new ApiError(400, "Invalid or expired reset code.");
+    }
+
+    const resetCodeExpiresAt = user.resetCodeExpiresAt as Date;
+
+    if (resetCodeExpiresAt.getTime() < Date.now()) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { resetCodeHash: null, resetCodeExpiresAt: null },
+      });
+      throw new ApiError(400, "Invalid or expired reset code.");
+    }
+
+    const isCodeValid = await bcrypt.compare(params.code, user.resetCodeHash);
+
+    if (!isCodeValid) {
+      throw new ApiError(400, "Invalid or expired reset code.");
+    }
+
+    return user;
   }
 
   public generateRefreshToken(payload: RefreshTokenPayload): string {
@@ -200,7 +268,6 @@ class AuthController {
       if (!email || !password) {
         throw new ApiError(400, "Email and password are required.");
       }
-
       const user = await prisma.user.findUnique({ where: { email } });
       if (!user) {
         throw new ApiError(401, "User not found.");
@@ -498,6 +565,208 @@ class AuthController {
             500,
             null,
             "An error occurred during logout.",
+            error instanceof Error ? [error.message] : [String(error)],
+          ),
+        );
+    }
+  }
+
+  public async requestPasswordResetCode(
+    req: Request<
+      {},
+      ApiResponse<PasswordResetResponseBody | null>,
+      PasswordResetRequestBody
+    >,
+    res: Response<ApiResponse<PasswordResetResponseBody | null>>,
+  ) {
+    try {
+      const { email } = req.body;
+      if (!email) {
+        throw new ApiError(400, "Email is required.");
+      }
+
+      const user = await prisma.user.findUnique({
+        where: { email },
+        select: { id: true, email: true },
+      });
+
+      if (!user) {
+        return res
+          .status(200)
+          .json(
+            new ApiResponse(
+              200,
+              { message: "If the account exists, a reset code has been sent." },
+              "Password reset code requested successfully",
+            ),
+          );
+      }
+
+      const code = this.generatePasswordResetCode();
+      const codeHash = await bcrypt.hash(code, AUTH_CONFIG.bcryptRounds);
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          resetCodeHash: codeHash,
+          resetCodeExpiresAt: this.getPasswordResetExpiry(),
+        },
+      });
+
+      await sendPasswordResetCodeEmail(user.email, code);
+
+      return res
+        .status(200)
+        .json(
+          new ApiResponse(
+            200,
+            { message: "If the account exists, a reset code has been sent." },
+            "Password reset code requested successfully",
+          ),
+        );
+    } catch (error: unknown) {
+      if (error instanceof ApiError) {
+        return res
+          .status(error.statusCode)
+          .json(
+            new ApiResponse(
+              error.statusCode,
+              null,
+              error.message,
+              error.errors,
+            ),
+          );
+      }
+
+      return res
+        .status(500)
+        .json(
+          new ApiResponse(
+            500,
+            null,
+            "An error occurred while requesting the password reset code.",
+            error instanceof Error ? [error.message] : [String(error)],
+          ),
+        );
+    }
+  }
+
+  public async verifyPasswordResetCode(
+    req: Request<
+      {},
+      ApiResponse<PasswordResetResponseBody | null>,
+      PasswordResetVerifyBody
+    >,
+    res: Response<ApiResponse<PasswordResetResponseBody | null>>,
+  ) {
+    try {
+      const { email, code } = req.body;
+
+      if (!email || !code) {
+        throw new ApiError(400, "Email and code are required.");
+      }
+
+      await this.validatePasswordResetCode({ email, code });
+
+      return res
+        .status(200)
+        .json(
+          new ApiResponse(
+            200,
+            { message: "Reset code verified successfully." },
+            "Reset code verified successfully",
+          ),
+        );
+    } catch (error: unknown) {
+      if (error instanceof ApiError) {
+        return res
+          .status(error.statusCode)
+          .json(
+            new ApiResponse(
+              error.statusCode,
+              null,
+              error.message,
+              error.errors,
+            ),
+          );
+      }
+
+      return res
+        .status(500)
+        .json(
+          new ApiResponse(
+            500,
+            null,
+            "An error occurred while verifying the reset code.",
+            error instanceof Error ? [error.message] : [String(error)],
+          ),
+        );
+    }
+  }
+
+  public async resetPassword(
+    req: Request<
+      {},
+      ApiResponse<PasswordResetResponseBody | null>,
+      PasswordResetBody
+    >,
+    res: Response<ApiResponse<PasswordResetResponseBody | null>>,
+  ) {
+    try {
+      const { email, code, newPassword } = req.body;
+
+      if (!email || !code || !newPassword) {
+        throw new ApiError(400, "Email, code, and new password are required.");
+      }
+
+      const user = await this.validatePasswordResetCode({ email, code });
+      const hashedPassword = await bcrypt.hash(
+        newPassword,
+        AUTH_CONFIG.bcryptRounds,
+      );
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          password: hashedPassword,
+          refreshToken: null,
+          resetCodeHash: null,
+          resetCodeExpiresAt: null,
+        },
+      });
+
+      res.clearCookie("refreshToken", this.getRefreshTokenClearCookieOptions());
+
+      return res
+        .status(200)
+        .json(
+          new ApiResponse(
+            200,
+            { message: "Password reset successfully." },
+            "Password reset successfully",
+          ),
+        );
+    } catch (error: unknown) {
+      if (error instanceof ApiError) {
+        return res
+          .status(error.statusCode)
+          .json(
+            new ApiResponse(
+              error.statusCode,
+              null,
+              error.message,
+              error.errors,
+            ),
+          );
+      }
+
+      return res
+        .status(500)
+        .json(
+          new ApiResponse(
+            500,
+            null,
+            "An error occurred while resetting the password.",
             error instanceof Error ? [error.message] : [String(error)],
           ),
         );

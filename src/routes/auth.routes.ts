@@ -3,6 +3,7 @@ import AuthController from "../controllers/auth.controller.js";
 import ApiResponse from "../lib/apiResponseHandler.js";
 import {
   loginRateLimiter,
+  passwordResetRateLimiter,
   refreshTokenRateLimiter,
   registerRateLimiter,
 } from "../middleware/auth.middleware.js";
@@ -32,6 +33,24 @@ router.post(
   "/logout",
   refreshTokenRateLimiter,
   authController.logout.bind(authController),
+);
+
+router.post(
+  "/password-reset/request-code",
+  passwordResetRateLimiter,
+  authController.requestPasswordResetCode.bind(authController),
+);
+
+router.post(
+  "/password-reset/verify-code",
+  passwordResetRateLimiter,
+  authController.verifyPasswordResetCode.bind(authController),
+);
+
+router.post(
+  "/password-reset/reset",
+  passwordResetRateLimiter,
+  authController.resetPassword.bind(authController),
 );
 
 export default router;

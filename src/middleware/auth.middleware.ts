@@ -62,6 +62,12 @@ export const refreshTokenRateLimiter: RequestHandler = createAuthRateLimiter({
   message: "Too many token refresh attempts. Please try again later.",
 });
 
+export const passwordResetRateLimiter: RequestHandler = createAuthRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many password reset attempts. Please try again later.",
+});
+
 export const verifyAccessToken = (
   request: Request,
   response: Response,

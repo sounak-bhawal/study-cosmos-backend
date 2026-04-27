@@ -13,14 +13,16 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique @db.VarChar(255)
-  password     String   @db.VarChar(255)
-  fullname     String?  @db.VarChar(255)
-  refreshToken String?  @db.Text
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  spaces       Space[]
+  id                 String    @id @default(uuid())
+  email              String    @unique @db.VarChar(255)
+  password           String    @db.VarChar(255)
+  fullname           String?   @db.VarChar(255)
+  refreshToken       String?   @db.Text
+  resetCodeHash      String?   @db.Text
+  resetCodeExpiresAt DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  spaces             Space[]
 
   @@map("users")
 }
