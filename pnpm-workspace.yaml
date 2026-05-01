@@ -1,0 +1,6 @@
+ignoredBuiltDependencies:
+  - '@prisma/engines'
+  - bcrypt
+  - esbuild
+  - mediasoup
+  - prisma

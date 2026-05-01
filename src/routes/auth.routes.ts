@@ -1,6 +1,5 @@
 import { Router, type Request, type Response } from "express";
 import AuthController from "../controllers/auth.controller.js";
-import ApiResponse from "../lib/apiResponseHandler.js";
 import {
   loginRateLimiter,
   passwordResetRateLimiter,

@@ -1,13 +1,19 @@
 import { type Request, type Response } from "express";
 import ApiResponse from "../lib/apiResponseHandler.js";
-import { type User } from "../generated/prisma/client.js";
 import ApiError from "../lib/apiErrorHandler.js";
 import { prisma } from "../config/db.config.js";
+
+interface AccessTokenLocals {
+  accessToken?: {
+    userId?: string;
+    email?: string;
+  };
+}
 
 interface CreateSpaceRequestBody {
   name: string;
   description?: string;
-  owner: User;
+  ownerId: string;
 }
 
 interface CreateSpaceResponseBody {
@@ -19,6 +25,16 @@ interface CreateSpaceResponseBody {
 }
 
 class SpaceController {
+  private getAuthenticatedUserId(res: Response): string {
+    const userId = (res.locals as AccessTokenLocals).accessToken?.userId;
+
+    if (!userId) {
+      throw new ApiError(401, "Unauthorized request.");
+    }
+
+    return userId;
+  }
+
   public async createSpace(
     req: Request<
       {},
@@ -28,12 +44,12 @@ class SpaceController {
     res: Response<ApiResponse<CreateSpaceResponseBody | null>>,
   ) {
     try {
-      const { name, description, owner } = req.body;
+      const { name, description, ownerId } = req.body;
       const newSpace = await prisma.space.create({
         data: {
           name,
           description: description ?? null,
-          ownerId: owner.id,
+          ownerId: ownerId,
         },
       });
 
@@ -81,7 +97,7 @@ class SpaceController {
     res: Response<ApiResponse<CreateSpaceResponseBody | null>>,
   ) {
     try {
-      const { id } = req.query;
+      const { id } = req.params;
       const space = await prisma.space.findUnique({
         where: { id: String(id) },
       });
@@ -170,10 +186,24 @@ class SpaceController {
 
   public async deleteSpace(req: Request, res: Response<ApiResponse<null>>) {
     try {
-      const { id } = req.query;
+      const authenticatedUserId = this.getAuthenticatedUserId(res);
+      const { id } = req.params;
       const space = await prisma.space.findUnique({
         where: { id: String(id) },
       });
+
+      if (!space) {
+        throw new ApiError(404, "Space not found.");
+      }
+
+      if (space.ownerId !== authenticatedUserId) {
+        throw new ApiError(403, "Only the room owner can delete this space.");
+      }
+
+      await prisma.space.delete({
+        where: { id: String(id) },
+      });
+
       return res
         .status(200)
         .json(new ApiResponse(200, null, "Space deleted successfully"));
@@ -208,13 +238,20 @@ class SpaceController {
     res: Response<ApiResponse<CreateSpaceResponseBody | null>>,
   ) {
     try {
-      const { id, name, description } = req.body;
+      const authenticatedUserId = this.getAuthenticatedUserId(res);
+      const { id } = req.params;
+      const { name, description } = req.body;
       const space = await prisma.space.findUnique({
         where: { id: String(id) },
       });
       if (!space) {
         throw new ApiError(404, "Space not found.");
       }
+
+      if (space.ownerId !== authenticatedUserId) {
+        throw new ApiError(403, "Only the room owner can update this space.");
+      }
+
       await prisma.space.update({
         where: { id: String(id) },
         data: {
