@@ -17,6 +17,7 @@ model User {
   email              String    @unique @db.VarChar(255)
   password           String    @db.VarChar(255)
   fullname           String?   @db.VarChar(255)
+  avatarUrl          String?   @db.Text
   refreshToken       String?   @db.Text
   resetCodeHash      String?   @db.Text
   resetCodeExpiresAt DateTime?
@@ -33,6 +34,7 @@ model Space {
   description String?  @db.Text
   ownerId     String   @db.VarChar(255)
   owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  imageUrl    String?  @db.Text
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

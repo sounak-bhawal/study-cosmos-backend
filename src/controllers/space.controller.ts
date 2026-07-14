@@ -14,6 +14,7 @@ interface CreateSpaceRequestBody {
   name: string;
   description?: string;
   ownerId: string;
+  imageUrl?: string;
 }
 
 interface CreateSpaceResponseBody {
@@ -21,6 +22,7 @@ interface CreateSpaceResponseBody {
   name: string;
   description: string | null;
   ownerId: string;
+  imageUrl: string | null;
   createdAt: Date;
 }
 
@@ -44,12 +46,14 @@ class SpaceController {
     res: Response<ApiResponse<CreateSpaceResponseBody | null>>,
   ) {
     try {
-      const { name, description, ownerId } = req.body;
+      const { name, description, ownerId, imageUrl } = req.body;
+      console.log("Creating space with data:", { name, description, ownerId, imageUrl });
       const newSpace = await prisma.space.create({
         data: {
           name,
           description: description ?? null,
           ownerId: ownerId,
+          imageUrl: imageUrl ?? null,
         },
       });
 
@@ -61,6 +65,7 @@ class SpaceController {
             name: newSpace.name,
             description: newSpace.description ?? null,
             ownerId: newSpace.ownerId,
+            imageUrl: newSpace.imageUrl ?? null,
             createdAt: newSpace.createdAt,
           },
           "Space created successfully",
@@ -113,12 +118,14 @@ class SpaceController {
             name: space.name,
             description: space.description ?? null,
             ownerId: space.ownerId,
+            imageUrl: space.imageUrl ?? null,
             createdAt: space.createdAt,
           },
           "Space fetched successfully",
         ),
       );
     } catch (error) {
+      
       if (error instanceof ApiError) {
         return res
           .status(error.statusCode)
@@ -159,6 +166,7 @@ class SpaceController {
         .status(200)
         .json(new ApiResponse(200, spaces, "Spaces fetched successfully"));
     } catch (error) {
+      console.log(error instanceof Error ? error.stack : error);
       if (error instanceof ApiError) {
         return res
           .status(error.statusCode)
@@ -267,6 +275,7 @@ class SpaceController {
             name: name ?? space.name,
             description: description ?? space.description,
             ownerId: space.ownerId,
+            imageUrl: space.imageUrl ?? null,
             createdAt: space.createdAt,
           },
           "Space updated successfully",

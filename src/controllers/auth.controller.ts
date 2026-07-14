@@ -12,6 +12,7 @@ interface RegisterRequestBody {
   email: string;
   password: string;
   fullname?: string;
+  avatarUrl?: string;
 }
 
 interface LoginRequestBody {
@@ -24,6 +25,7 @@ interface RegisterAndLoginResponseBody {
   userId: string;
   email: string;
   fullname: string | null;
+  avatarUrl: string | null;
   accessToken: string;
   accessTokenExpiresIn: number;
   createdAt: Date;
@@ -161,7 +163,7 @@ class AuthController {
     res: Response<ApiResponse<RegisterAndLoginResponseBody | null>>,
   ) {
     try {
-      const { email, password, fullname } = req.body;
+      const { email, password, fullname, avatarUrl } = req.body;
       if (!email || !password) {
         throw new ApiError(400, "Email and password are required.");
       }
@@ -179,6 +181,7 @@ class AuthController {
             email,
             password: hashedPassword,
             fullname: fullname || null,
+            avatarUrl: avatarUrl || null,
           },
         });
       } catch (error: unknown) {
@@ -218,6 +221,7 @@ class AuthController {
         userId: newUser.id,
         email: newUser.email,
         fullname: newUser.fullname,
+        avatarUrl: newUser.avatarUrl,
         accessToken,
         accessTokenExpiresIn: AUTH_CONFIG.accessTokenExpiresInSeconds,
         createdAt: newUser.createdAt,
@@ -311,6 +315,7 @@ class AuthController {
         userId: user.id,
         email: user.email,
         fullname: user.fullname,
+        avatarUrl: user.avatarUrl,
         accessToken,
         accessTokenExpiresIn: AUTH_CONFIG.accessTokenExpiresInSeconds,
         createdAt: user.createdAt,
